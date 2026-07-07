@@ -103,6 +103,25 @@ def read_header_map(ws):
     return header_map
 
 
+def _row_has_any_value(ws, row_idx):
+    """判断该行在原有列范围内是否存在任意非空值。"""
+    for cell in ws[row_idx]:
+        if cell.value not in (None, ""):
+            return True
+    return False
+
+
+def find_data_rows(ws, max_row):
+    """
+    找出真正有数据的行号列表（从第 2 行开始）。
+    Excel 导出文件常常在末尾残留大量"看起来是空的、但被 Excel 记为已使用区域"
+    的空白行（ws.max_row 会把这些也算进去）。如果不做这个过滤，会把 Y/N
+    也写进这些空白行，导致下载结果看起来跟原新 Excel 内容对不上。
+    这里只对真正含有数据的行填写"该案件是否重复"，空白行保持原样、不写入任何值。
+    """
+    return [row_idx for row_idx in range(2, max_row + 1) if _row_has_any_value(ws, row_idx)]
+
+
 # ============================================================
 # 十一、新增列插入函数
 # ============================================================
@@ -160,6 +179,7 @@ def _run_duplicate_check(ws_new, ws_old, key_column, insert_after_column, normal
     返回该 sheet 的统计结果 {"total", "duplicate", "not_duplicate"}
     """
     original_max_row = ws_new.max_row
+    data_rows = find_data_rows(ws_new, original_max_row)  # 只处理真正有数据的行
     old_keys = _collect_old_keys(ws_old, key_column, normalize_func)
 
     new_col_idx = insert_dup_column(ws_new, insert_after_column)
@@ -169,7 +189,7 @@ def _run_duplicate_check(ws_new, ws_old, key_column, insert_after_column, normal
 
     total = 0
     dup_count = 0
-    for row_idx in range(2, original_max_row + 1):
+    for row_idx in data_rows:
         raw_value = ws_new.cell(row=row_idx, column=key_idx).value
         norm_value = normalize_func(raw_value)
 
